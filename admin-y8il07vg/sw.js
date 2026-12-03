@@ -10,4 +10,4 @@ self.addEventListener('fetch',e=>{
     e.respondWith(fetch(r,{cache:'no-cache'}).then(x=>{const y=x.clone();caches.open(V).then(c=>c.put(r,y));return x;}).catch(()=>caches.match(r).then(m=>m||caches.match('./index.html'))));}
 });
 
-/* B34: siempre pide la versión más nueva al servidor */
+/* B36: siempre pide la versión más nueva al servidor */

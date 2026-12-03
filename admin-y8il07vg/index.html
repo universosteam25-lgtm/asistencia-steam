@@ -2228,7 +2228,9 @@ function renderPay(){drawMeta();
 
 /* --- Grupos, prioridad, conteo diario, meta mensual y avisos --- */
 let gF={g:'',s:''};
-const visAll=()=>appData.students.filter(s=>!gF.g||((gF.g==='none'?!s.gid:String(s.gid)===String(gF.g))&&(!gF.s||String(s.sg)===String(gF.s))));
+const mineIds=()=>new Set((appData.groups||[]).filter(g=>g.mine===true).map(g=>String(g.id)));
+const hasMine=()=>!payOff()&&(appData.groups||[]).some(g=>g.mine===true);
+const visAll=()=>appData.students.filter(s=>!gF.g||(gF.g==='mine'?mineIds().has(String(s.gid)):((gF.g==='none'?!s.gid:String(s.gid)===String(gF.g))&&(!gF.s||String(s.sg)===String(gF.s)))));
 const visible=()=>visAll().filter(s=>!s.retired);
 function sortStu(){const gi=s=>{const i=(appData.groups||[]).findIndex(g=>g.id===s.gid);return i<0?1e6:i;};appData.students.sort((a,b)=>gi(a)-gi(b)||(a.order||1e9)-(b.order||1e9));}
 function grpLabel(s){const g=(appData.groups||[]).find(x=>x.id===s.gid);if(!g)return'';const x=g.subs.find(y=>y.id===s.sg);return g.name+(x?' › '+x.name:'');}
@@ -2238,16 +2240,16 @@ const _rt=renderTable;
 renderTable=function(){const all=appData.students;appData.students=visible();try{_rt();}finally{appData.students=all;}drawGrp();updatePayAlerts();};
 
 let grpOpen=false;
-const gName=()=>gF.g==='none'?'Sin grupo':((appData.groups.find(x=>String(x.id)===String(gF.g))||{}).name||'');
+const gName=()=>gF.g==='mine'?'Mis grupos':gF.g==='none'?'Sin grupo':((appData.groups.find(x=>String(x.id)===String(gF.g))||{}).name||'');
 function toggleGrp(){grpOpen=!grpOpen;drawGrp();}
 function drawGrp(){
   const G=appData.groups,st=appData.students.filter(x=>!x.retired),c=f=>st.filter(f).length,on=(a,b)=>String(a)===String(b)?'on':'';
   const g=G.find(x=>String(x.id)===String(gF.g)),sb=g&&gF.s?g.subs.find(x=>String(x.id)===String(gF.s)):null;
-  const cur=!gF.g?'Todos':(gF.g==='none'?'Sin grupo':(g?g.name:'Todos'))+(sb?' › '+sb.name:'');
+  const cur=!gF.g?'Todos':(gF.g==='mine'?'⭐ Mis grupos':(gF.g==='none'?'Sin grupo':(g?g.name:'Todos')))+(sb?' › '+sb.name:'');
   let h=payOff()?`<span class="gchip gtoggle on" style="cursor:default">👩‍🏫 Grupo: ${esc(cur)} (${visible().length})</span>`:`<button class="gchip gtoggle on" onclick="toggleGrp()">👩‍🏫 Grupo: ${esc(cur)} (${visible().length}) ${grpOpen?'▴':'▾'}</button>`;
   h+='<button class="gchip act" onclick="openGrp()">⚙️ '+(payOff()?'Subgrupos':'Crear / editar grupos')+'</button><button class="gchip act" onclick="openPrio()">🔢 Prioridad</button>'+inaChip();
   if(grpOpen){
-    let l=`<button class="gchip ${gF.g?'':'on'}" onclick="setG('','')">Todos (${st.length})</button>`+G.map(g=>`<button class="gchip ${on(gF.g,g.id)}" onclick="setG('${g.id}','')">👩‍🏫 ${esc(g.name)} (${c(s=>s.gid===g.id)})</button>`).join('');
+    let l=(hasMine()?`<button class="gchip ${gF.g==='mine'?'on':''}" onclick="setG('mine','')">⭐ Mis grupos (${c(s=>mineIds().has(String(s.gid)))})</button>`:'')+`<button class="gchip ${gF.g?'':'on'}" onclick="setG('','')">Todos (${st.length})</button>`+G.map(g=>`<button class="gchip ${on(gF.g,g.id)}" onclick="setG('${g.id}','')">👩‍🏫 ${esc(g.name)} (${c(s=>s.gid===g.id)})</button>`).join('');
     if(G.length&&c(s=>!s.gid))l+=`<button class="gchip ${gF.g==='none'?'on':''}" onclick="setG('none','')">Sin grupo (${c(s=>!s.gid)})</button>`;
     h+='<div class="gdrop">'+l+'</div>';
   }
@@ -2258,18 +2260,20 @@ function setG(g,x){gF={g,s:x};grpOpen=false;renderTable();}
 const G0=g=>(appData.groups||[]).find(y=>String(y.id)===String(g));
 document.body.insertAdjacentHTML('beforeend',`
 <div class="modal-overlay" id="grpModal"><div class="modal-content big"><div class="mhead"><h3 class="modal-title" style="margin:0">⚙️ Grupos y profes</h3><button class="mx" onclick="closeM('grpModal')">✖️</button></div>
-<p class="px-hint">Crea primero el grupo de cada profe; dentro de su grupo, cada profe puede crear los subgrupos que quiera (ej: Sábados, Refuerzo).</p>
+<p class="px-hint">Crea primero el grupo de cada profe; dentro de su grupo, cada profe puede crear los subgrupos que quiera (ej: Sábados, Refuerzo).<br><b>⭐ Marca «Es mi grupo»</b> en los grupos que son tuyos (porque tú también eres docente): al abrir la app verás solo esos. Los demás los ves en cualquier momento con «Todos» o eligiéndolos.</p>
 <div id="grpList"></div><div class="gm-row" style="margin-top:10px"><input id="gNew" placeholder="Nuevo grupo / profe"><button class="modal-btn modal-btn-save" onclick="addG()">+ Grupo</button></div></div></div>
 <div class="modal-overlay" id="prioModal"><div class="modal-content big"><div class="mhead"><h3 class="modal-title" style="margin:0">🔢 Prioridad de la lista</h3><button class="mx" onclick="closeM('prioModal')">✖️</button></div>
 <p class="px-hint">Escribe un número a cada estudiante: el 1 aparece primero en la lista principal. Sin número, van al final.</p><div id="prioList"></div></div></div>`);
 ['grpModal','prioModal'].forEach(i=>$(i).addEventListener('click',e=>{if(e.target.id===i)closeM(i);}));
 function openGrp(){drawGL();if(payOff()){$('grpModal').querySelector('.modal-title').textContent='⚙️ Subgrupos';$('grpModal').querySelector('.px-hint').textContent='Crea los subgrupos de tu grupo (por ejemplo: Sábados, Refuerzo). Los grupos solo los crea la administración.';}$('grpModal').classList.add('show');}
 function drawGL(){
-  $('grpList').innerHTML=appData.groups.map(g=>`<div class="px-month" style="padding:8px">${payOff()?`<div class="gm-row"><span>👩‍🏫</span><b>${esc(g.name)}</b></div>`:`<div class="gm-row"><span>👩‍🏫</span><input value="${esc(g.name)}" onchange="renG(${g.id},this.value)"><button class="btn-pend-del" onclick="delG(${g.id})">🗑️</button></div>`}${g.subs.map(x=>`<div class="gm-row gm-sub"><span>›</span><input value="${esc(x.name)}" onchange="renS(${g.id},${x.id},this.value)"><button class="btn-pend-del" onclick="delS(${g.id},${x.id})">🗑️</button></div>`).join('')}<div class="gm-row gm-sub"><input id="sn${g.id}" placeholder="Nuevo subgrupo"><button class="modal-btn modal-btn-cancel" onclick="addS(${g.id})">+ Subgrupo</button></div></div>`).join('')||'<div class="empty-notes">Aún no hay grupos.</div>';
+  $('grpList').innerHTML=appData.groups.map(g=>`<div class="px-month" style="padding:8px">${payOff()?`<div class="gm-row"><span>👩‍🏫</span><b>${esc(g.name)}</b></div>`:`<div class="gm-row"><span>👩‍🏫</span><input value="${esc(g.name)}" onchange="renG(${g.id},this.value)"><button class="btn-pend-del" onclick="delG(${g.id})">🗑️</button></div>`}${payOff()?'':`<label class="gm-mine"><input type="checkbox" ${g.mine?'checked':''} onchange="setMine(${g.id},this.checked)"> ⭐ Es mi grupo (yo soy el docente)</label>`}${g.subs.map(x=>`<div class="gm-row gm-sub"><span>›</span><input value="${esc(x.name)}" onchange="renS(${g.id},${x.id},this.value)"><button class="btn-pend-del" onclick="delS(${g.id},${x.id})">🗑️</button></div>`).join('')}<div class="gm-row gm-sub"><input id="sn${g.id}" placeholder="Nuevo subgrupo"><button class="modal-btn modal-btn-cancel" onclick="addS(${g.id})">+ Subgrupo</button></div></div>`).join('')||'<div class="empty-notes">Aún no hay grupos.</div>';
 }
 const gid=()=>Date.now()*10+Math.floor(Math.random()*10);
 const gsave=()=>{saveLocalData();drawGL();renderTable();};
 const gG=g=>appData.groups.find(x=>x.id===g);
+document.head.insertAdjacentHTML('beforeend','<style>.gm-mine{display:block;margin:2px 0 8px 30px;font-size:13px;font-weight:700;color:#6B4FE0;cursor:pointer}.gm-mine input{width:auto;margin-right:4px}</style>');
+function setMine(g,v){const o=gG(g);if(!o)return;o.mine=!!v;if(gF.g==='mine'&&!hasMine())gF={g:'',s:''};gsave();showLockToast(v?'⭐ «'+o.name+'» ahora es tu grupo: aparecerá al abrir la app':'«'+o.name+'» ya no es de tus grupos');}
 function addG(){const n=$('gNew').value.trim();if(!n){showLockToast('⚠️ Escribe el nombre del grupo');return;}appData.groups.push({id:gid(),name:n,subs:[]});$('gNew').value='';gsave();}
 function addS(g){const n=$('sn'+g).value.trim();if(!n){showLockToast('⚠️ Escribe el nombre del subgrupo');return;}gG(g).subs.push({id:gid(),name:n});gsave();}
 function renG(g,v){gG(g).name=v.trim()||'Grupo';gsave();}
@@ -2277,7 +2281,7 @@ function renS(g,x,v){gG(g).subs.find(y=>y.id===x).name=v.trim()||'Subgrupo';gsav
 function delG(g){appConfirm('¿Eliminar el grupo '+gG(g).name+' y sus subgrupos? Los estudiantes quedarán sin grupo.',()=>{appData.groups=appData.groups.filter(x=>x.id!==g);appData.students.forEach(s=>{if(s.gid===g){s.gid='';s.sg='';}});if(String(gF.g)===String(g))gF={g:'',s:''};gsave();});}
 function delS(g,x){appConfirm('¿Eliminar este subgrupo? Los estudiantes quedarán solo en el grupo.',()=>{const o=gG(g);o.subs=o.subs.filter(y=>y.id!==x);appData.students.forEach(s=>{if(s.sg===x)s.sg='';});if(String(gF.s)===String(x))gF.s='';gsave();});}
 function fillSub(sel){const g=gG(Number($('enG').value));$('enSG').innerHTML='<option value="">Sin subgrupo</option>'+(g?g.subs.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.name)}</option>`).join(''):'');}
-function fillGrp(s){const cur=s?s.gid:(Number(gF.g)||'');$('enG').innerHTML=(payOff()?'':'<option value="">Sin grupo</option>')+appData.groups.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${esc(g.name)}</option>`).join('');fillSub(s?s.sg:(Number(gF.s)||''));}
+function fillGrp(s){const cur=s?s.gid:(gF.g==='mine'?(mineIds().size===1?Number([...mineIds()][0]):''):(Number(gF.g)||''));$('enG').innerHTML=(payOff()?'':'<option value="">Sin grupo</option>')+appData.groups.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${esc(g.name)}</option>`).join('');fillSub(s?s.sg:(Number(gF.s)||''));}
 
 function openPrio(){drawPL();$('prioModal').classList.add('show');}
 function drawPL(){const V=visible();$('prioList').innerHTML='<div class="px-hint" style="margin-bottom:6px">Mostrando: <b>'+(gF.g?esc(gName()):'todos los grupos')+'</b> ('+V.length+'). La numeración es propia de cada grupo: el 1 es el primero de ese grupo.</div>'+V.map(s=>`<div class="pr-row"><input type="number" min="1" value="${s.order||''}" placeholder="–" onchange="setOrder(${s.id},this.value)"><span style="flex:1">${esc(s.name)}</span><span class="px-hint" style="padding:2px 8px">${esc(grpLabel(s))}</span></div>`).join('')||'<div class="empty-notes">Sin estudiantes</div>';}
@@ -2385,8 +2389,8 @@ function initSnap(){appData.students.forEach(s=>{SNAP[s.id]=sigOf(s);s.mt=s.mt||
 function stampMt(){appData.students.forEach(s=>{const g=sigOf(s);if(SNAP[s.id]!==g){s.mt=Date.now();SNAP[s.id]=g;}});}
 const _sl=saveLocalData;saveLocalData=function(){try{stampMt();stampPay();}catch(e){}_sl();try{cloudPush();}catch(e){}};
 function applyRole(){const c=payOff();document.body.classList.toggle('colab',c);['schoolName','teacherName','gradeGroup'].forEach(i=>{const e=$(i);if(e){e.readOnly=c;e.title=c?'Fijado por el Principal Admin':'';}});}
-const _ol2=loadLocalData;loadLocalData=function(){_ol2();initSnap();applyRole();if(isColab())gF={g:String(appData.link.gid),s:''};};
-function reloadUI(){ensurePay();$('schoolName').value=appData.school||'Universo STEAM';$('teacherName').value=appData.teacher||'';$('gradeGroup').value=appData.grade||'';applyRole();gF=isColab()?{g:String(appData.link.gid),s:''}:{g:'',s:''};renderTable();try{updateNotesBadge();updatePendingsBadge();}catch(e){}}
+const _ol2=loadLocalData;loadLocalData=function(){_ol2();initSnap();applyRole();if(isColab())gF={g:String(appData.link.gid),s:''};else if(hasMine())gF={g:'mine',s:''};};
+function reloadUI(){ensurePay();$('schoolName').value=appData.school||'Universo STEAM';$('teacherName').value=appData.teacher||'';$('gradeGroup').value=appData.grade||'';applyRole();gF=isColab()?{g:String(appData.link.gid),s:''}:(hasMine()?{g:'mine',s:''}:{g:'',s:''});renderTable();try{updateNotesBadge();updatePendingsBadge();}catch(e){}}
 /* Bloqueos del docente */
 [['addG','function addG(){'],['renG','function renG(g,v){'],['delG','function delG(g){']].forEach(([n])=>{const o=window[n];window[n]=function(...a){if(colabBlock())return;return o.apply(this,a);};});
 const _se=saveEnroll;saveEnroll=function(){_se();if(isColab()){appData.students.forEach(s=>{if(!s.gid)s.gid=appData.link.gid;});saveLocalData();renderTable();}};
@@ -2840,10 +2844,81 @@ function grFilterHtml(gl){
   return '<p class="px-hint">🎓 En la página de juegos solo aparecen los grados que tienen juegos. Aquí ves todos para clasificar.</p><label class="px-hint"><b>Ver por grado:</b> <select onchange="GM_GR=this.value;GM_OPEN.games=true;drawGames()" style="border:2px solid #E0D9FF;border-radius:10px;padding:6px">'+opt('','Todos los grados ('+gl.length+')')+GRADES.map(x=>opt(x.id,x.e+' '+x.n+' ('+gl.filter(g=>gradesOf(g).includes(x.id)).length+')')).join('')+opt('none','⚠️ Sin grado ('+gl.filter(g=>!gradesOf(g).length).length+')')+'</select></label>';
 }
 const clsBoxes=sel=>STEAMA.map(d=>'<div class="cls-d" style="border-left:6px solid '+d.c+';background:'+d.p+'"><b style="color:'+d.c+'">'+d.k+' · '+d.n+'</b><div class="cls-s">'+d.s.map(x=>'<label><input type="checkbox" class="gmCls" value="'+esc(x)+'" '+(sel.includes(x)?'checked':'')+'> '+esc(x)+'</label>').join('')+'</div></div>').join('');
+/* ===== B36: imagen del banner de cada juego + prueba gratis ===== */
+let GIMGS={};
+const TRIAL_RULES=`// ===== B36 · Prueba gratis e imágenes de los juegos =====
+// Pega este bloque DENTRO de:  match /databases/{database}/documents { ... }
+// sin borrar las reglas que ya tienes. Luego pulsa "Publicar".
+function steamAdmin() {
+  return request.auth != null
+    && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.role == 'admin';
+}
+function steamTrialOk() {
+  let cfg = get(/databases/$(database)/documents/trial/config).data;
+  let t = get(/databases/$(database)/documents/trials/$(request.auth.uid)).data;
+  return request.auth != null && cfg.on == true
+    && request.time < t.start + duration.value(cfg.days, 'd');
+}
+match /trial/{d} {
+  allow read: if request.auth != null;
+  allow write: if steamAdmin();
+}
+match /trials/{uid} {
+  allow create: if request.auth != null && request.auth.uid == uid
+                && request.resource.data.start == request.time;
+  allow read: if request.auth != null && (request.auth.uid == uid || steamAdmin());
+  allow delete: if steamAdmin();
+}
+match /gamekey/{d} { allow read: if steamTrialOk(); }
+match /gamedata/{d} { allow read: if steamTrialOk(); }
+match /catalog/gimgs {
+  allow read: if true;
+  allow write: if steamAdmin();
+}
+`;
+const gmImgData=file=>new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const W=480,H=270,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#ffffff';x.fillRect(0,0,W,H);const r=Math.max(W/im.width,H/im.height),w=im.width*r,h=im.height*r;x.drawImage(im,(W-w)/2,(H-h)/2,w,h);let q=.85,d=c.toDataURL('image/webp',q);const web=d.indexOf('data:image/webp')===0,mt=web?'image/webp':'image/jpeg';if(!web)d=c.toDataURL(mt,q);while(d.length>42000&&q>.35){q-=.08;d=c.toDataURL(mt,q);}URL.revokeObjectURL(u);d.length>60000?no(new Error('La imagen es demasiado pesada')):ok(d);};im.onerror=()=>no(new Error('No se pudo leer la imagen'));im.src=u;});
+async function putGameImg(id,file){
+  const d=await gmImgData(file);
+  const used=Object.keys(GIMGS).filter(k=>k!==id).reduce((a,k)=>a+String(GIMGS[k]||'').length,0);
+  if(used+d.length>900000)throw new Error('Ya no hay espacio para más imágenes de juegos');
+  await CL.db.doc('catalog/gimgs').set({[id]:d},{merge:true});GIMGS[id]=d;
+}
+async function setGameImg(id,inp){const f=inp.files[0];if(!f)return;try{await putGameImg(id,f);GM_OPEN.games=true;showLockToast('🖼️ Imagen del juego guardada');drawGames();}catch(e){showLockToast('⚠️ '+(e.message||e.code));}}
+async function delGameImg(id){try{await CL.db.doc('catalog/gimgs').set({[id]:''},{merge:true});delete GIMGS[id];GM_OPEN.games=true;showLockToast('Imagen quitada: se verá la estrellita');drawGames();}catch(e){showLockToast('⚠️ '+(e.code||e.message));}}
+const gThumb=g=>GIMGS[g.id]?'<img src="'+esc(GIMGS[g.id])+'" style="width:64px;height:36px;object-fit:cover;border-radius:8px;vertical-align:middle">':'<span class="gm-chip" style="background:#fff3cd">sin imagen</span>';
+const imgPickHtml=eg=>'<h4 class="en-h">🖼️ Imagen del banner del juego</h4><p class="px-hint">Es la imagen que ven los niños arriba de la tarjeta del juego (en vez del emoji). Se recorta al centro en formato horizontal 16:9 y se comprime sola. Si no eliges una, se muestra la estrellita de Universo STEAM.</p>'+(eg&&GIMGS[eg.id]?'<img src="'+esc(GIMGS[eg.id])+'" style="width:160px;height:90px;object-fit:cover;border-radius:12px;display:block;margin:4px 0">':'')+'<input type="file" id="gmImg" accept="image/*">';
+async function gmExtras(){
+  const X={gi:{},tc:null,tn:null,err:''};
+  try{const d=await CL.db.doc('catalog/gimgs').get();X.gi=d.exists?d.data():{};}catch(e){}
+  try{let d=await CL.db.doc('trial/config').get();if(!d.exists){await CL.db.doc('trial/config').set({on:true,code:'PRUEBA10DIAS',days:10,updatedAt:Date.now()});d=await CL.db.doc('trial/config').get();}X.tc=d.data();}catch(e){X.err=e.code||e.message;}
+  try{const s=await CL.db.collection('trials').get();X.tn=s.size;}catch(e){}
+  GIMGS=X.gi||{};return X;
+}
+function trialBlock(X){
+  const on=X.tc&&X.tc.on!==false;
+  return dt('trial','🎁 Prueba gratis'+(X.tc?(on?' · ✅ activa':' · ⛔ apagada'):' · ⚠️ sin configurar'),
+    '<p class="px-hint">Cualquier dispositivo nuevo ve las fichas y los juegos, pero bloqueados. El código de prueba aparece en la pantalla de la página de juegos: al escribirlo, ese dispositivo juega por los días que indiques. Cuando termina, debe escribir un código de Universo STEAM (los códigos de siempre, que puedes <b>desactivar</b> o <b>liberar</b> abajo).</p>'
+    +(X.err?'<div class="px-row late"><span>⚠️ No se pudo leer o guardar la prueba ('+esc(X.err)+'). Falta pegar las reglas de Firebase de la prueba (están más abajo, en «Reglas de Firebase»).</span></div>':'')
+    +'<div class="en-grid">'+fld('trC','Código de prueba (12 letras o números)','text')+fld('trD','Días de prueba (1 a 90)','number')+'</div>'
+    +'<label class="px-hint" style="display:block;margin:6px 0"><input type="checkbox" id="trOn" '+(on?'checked':'')+'> Prueba gratis activa (si la apagas, nadie nuevo puede empezarla y las pruebas en curso se bloquean)</label>'
+    +'<button class="modal-btn modal-btn-save" onclick="saveTrial()">💾 Guardar prueba</button> '
+    +'<p class="px-hint">📱 Dispositivos que ya iniciaron la prueba: <b>'+(X.tn===null?'—':X.tn)+'</b></p>'
+    +(X.tn?'<button class="modal-btn modal-btn-cancel" onclick="resetTrials()">🧹 Reiniciar las pruebas de todos los dispositivos</button>':'')
+    +'<details class="gm-det"><summary>📋 Reglas de Firebase (se pegan una sola vez)</summary><p class="px-hint">Entra a Firebase → Firestore Database → Reglas. Pega este bloque dentro de <b>match /databases/{database}/documents { … }</b> sin borrar lo que ya tienes y pulsa Publicar.</p><textarea rows="12" readonly onclick="this.select()" style="width:100%;box-sizing:border-box;border:2px solid #E0D9FF;border-radius:14px;padding:10px;font-family:monospace;font-size:12px">'+esc(TRIAL_RULES)+'</textarea><button class="modal-btn modal-btn-save" onclick="copyTxt(TRIAL_RULES,\'📋 Reglas copiadas: pégalas en Firebase\')">📋 Copiar reglas</button></details>',false);
+}
+async function saveTrial(){
+  const code=($('trC').value||'').toUpperCase().replace(/[^A-Z0-9]/g,''),days=parseInt($('trD').value),on=$('trOn').checked;
+  if(code.length!==12){showLockToast('⚠️ El código de prueba debe tener exactamente 12 letras o números');return;}
+  if(!(days>=1&&days<=90)){showLockToast('⚠️ Los días deben estar entre 1 y 90');return;}
+  try{await CL.db.doc('trial/config').set({on,code,days,updatedAt:Date.now()});GM_OPEN.trial=true;showLockToast('✅ Prueba guardada');drawGames();}catch(e){showLockToast('⚠️ '+(e.code||e.message));}
+}
+function resetTrials(){askTyped('Esto borra el inicio de la prueba de todos los dispositivos: podrán volver a probar los juegos. Escribe REINICIAR para confirmar:','REINICIAR',async()=>{
+  try{const s=await CL.db.collection('trials').get(),ids=[];s.forEach(d=>ids.push(d.id));for(let i=0;i<ids.length;i+=400){const Bt=CL.db.batch();ids.slice(i,i+400).forEach(x=>Bt.delete(CL.db.doc('trials/'+x)));await Bt.commit();}GM_OPEN.trial=true;showLockToast('🧹 Pruebas reiniciadas ('+ids.length+')');drawGames();}catch(e){showLockToast('⚠️ '+(e.code||e.message));}});}
 async function drawGames(){
   const B=$('gmBody');B.innerHTML='<div class="px-hint">Cargando…</div>';let kd,cs,gl,rq,cv;
   try{kd=await CL.db.doc('gamekey/master').get();cs=await CL.db.collection('codes').get();gl=await loadGameList();rq=await CL.db.collection('requests').get();const cd=await CL.db.doc('catalog/covers').get();cv=cd.exists?cd.data():{};try{const kc=await CL.db.doc('catalog/colors').get();if(!COLDIRTY||!Object.keys(COLW).length)colInit(kc.exists?kc.data():{});}catch(e){if(!Object.keys(COLW).length)colInit({});}}
   catch(e){B.innerHTML='<div class="px-row late"><span>⛔ '+esc(e.code||e.message)+' — revisa que las reglas de Firestore estén actualizadas y que el acceso anónimo esté activado.</span></div>';return;}
+  const X=await gmExtras();
   let st=[];try{st=await (await fetch(GAMES_URL+'games/catalog.json',{cache:'no-store'})).json();}catch(e){}
   const fix=gl.filter(g=>!subsA(g).length&&st.some(s=>s.id===g.id&&subsA(s).length));
   if(fix.length){fix.forEach(g=>{g.subs=subsA(st.find(s=>s.id===g.id));});try{await saveGameList(gl);}catch(e){}}
@@ -2858,12 +2933,13 @@ async function drawGames(){
   const eg=gl.find(x=>x.id===GM_EDIT)||null;
   B.innerHTML=gamesLinkBlock()+reqBlock(rq)+(faltan.length&&kd.exists?'<div class="px-row late"><span>📥 Hay <b>'+faltan.length+'</b> juego(s) publicados como archivos que aún no puedes editar desde aquí:<br><span class="px-hint">'+faltan.map(g=>esc(g.title)).join(' · ')+'</span></span><span><button class="modal-btn modal-btn-save" onclick="importStatic()">📥 Pasarlos a Admin</button></span></div><div id="gmImp"></div>':'')
    +(kd.exists?'<div class="px-row ok"><span>🔑 Clave de los juegos guardada</span></div>':'<div class="px-row late"><span>⚠️ Falta la clave de los juegos</span></div><p class="px-hint">Pega la clave del archivo CLAVE_JUEGOS (una sola vez).</p><div class="en-grid">'+fld('gmK','Clave','text')+'</div><button class="modal-btn modal-btn-save" onclick="saveGameKey()">Guardar clave</button>')
-   +'<h4 class="en-h">➕ Crear códigos</h4><div class="en-grid">'+fld('gmN','Cantidad (1 a 3)','number')+fld('gmL','Etiqueta (familia o nota)','text')+'</div><button class="modal-btn modal-btn-save" onclick="mkCodes()">Generar códigos</button><div id="gmNew"></div>'
+   +trialBlock(X)+'<h4 class="en-h">➕ Crear códigos</h4><div class="en-grid">'+fld('gmN','Cantidad (1 a 3)','number')+fld('gmL','Etiqueta (familia o nota)','text')+'</div><button class="modal-btn modal-btn-save" onclick="mkCodes()">Generar códigos</button><div id="gmNew"></div>'
    +dt('codes','🎟️ Códigos ('+L.length+' · '+activos+' activos)',(libres?'<button class="modal-btn modal-btn-cancel" onclick="delFreeCodes()">🧹 Eliminar todos los códigos libres ('+libres+')</button>':'')+(famHtml||'<div class="px-hint">Aún no hay códigos.</div>'),false)
    +dt('games','🎮 Juegos publicados desde aquí ('+gl.length+')',grFilterHtml(gl)+(grFilter(gl).length||!gl.length?gamesByDim(grFilter(gl)):'<div class="px-hint">No hay juegos para esta selección.</div>'),false)
    +dt('cov','🖼️ Carátulas y colores de las fichas STEAM',coverHtml(cv)+colorHtml(),false)
-   +dt('add',eg?'✏️ Editando: '+esc(eg.title):'➕ Agregar un juego nuevo','<p id="gmFormT" class="px-hint">'+(eg?'Cambia lo que necesites. Elige un archivo solo si quieres reemplazar el juego.':'1) Elige el archivo HTML del juego, un .zip o la carpeta completa del juego (con sus css, js e img): se empaqueta sola en un único archivo. 2) Escribe título y descripción. 3) Marca <b>todas</b> las asignaturas a las que pertenece (puede ser más de una, de varias dimensiones). 4) Marca <b>los grados</b> para los que sirve. 5) Pulsa «Publicar».')+'</p><input type="file" id="gmF" accept=".html,.htm,.zip,text/html,application/zip" onchange="if(this.files.length&&$(\'gmDir\'))$(\'gmDir\').value=\'\'"><p class="px-hint" style="margin:6px 0 2px">…o, si tu juego tiene carpetas (css, js, img…), elige la <b>carpeta completa</b> (en computador) o un <b>archivo .zip</b> con todo (sirve también en celular):</p><input type="file" id="gmDir" webkitdirectory multiple onchange="if(this.files.length)$(\'gmF\').value=\'\'"><p class="px-hint" style="margin:10px 0 2px">📎 <b>Archivos que el juego necesita</b> (css, js, imágenes, sonidos, fuentes…): elige el HTML en el primer campo y aquí <b>todos sus archivos a la vez</b>. Sirve también para actualizar un juego: vuelve a elegir el HTML con sus archivos.</p><input type="file" id="gmX" multiple><input type="hidden" id="gmEid" value="'+esc(eg?eg.id:'')+'"><div class="en-grid">'+fld('gmT','Título del juego','text')+fld('gmD','Descripción corta','text')+fld('gmE','Emoji (opcional)','text')+'</div><h4 class="en-h">🧭 ¿A qué asignaturas pertenece? (marca una o varias)</h4>'+clsBoxes(eg?subsA(eg):[])+'<h4 class="en-h">🎓 ¿Para qué grados es? (marca uno o varios)</h4>'+grBoxes(eg?gradesOf(eg):[])+'<button class="modal-btn modal-btn-save" onclick="pubGame()">🚀 Publicar juego</button> <button class="modal-btn modal-btn-cancel" onclick="GM_EDIT=\'\';drawGames()">Limpiar</button><div id="gmPub"></div>',!!eg);
-  if(eg){$('gmT').value=eg.title||'';$('gmD').value=eg.desc||'';$('gmE').value=eg.emoji||'';}
+   +dt('add',eg?'✏️ Editando: '+esc(eg.title):'➕ Agregar un juego nuevo','<p id="gmFormT" class="px-hint">'+(eg?'Cambia lo que necesites. Elige un archivo solo si quieres reemplazar el juego.':'1) Elige el archivo HTML del juego, un .zip o la carpeta completa del juego (con sus css, js e img): se empaqueta sola en un único archivo. 2) Escribe título y descripción. 3) Marca <b>todas</b> las asignaturas a las que pertenece (puede ser más de una, de varias dimensiones). 4) Marca <b>los grados</b> para los que sirve. 5) Pulsa «Publicar».')+'</p><input type="file" id="gmF" accept=".html,.htm,.zip,text/html,application/zip" onchange="if(this.files.length&&$(\'gmDir\'))$(\'gmDir\').value=\'\'"><p class="px-hint" style="margin:6px 0 2px">…o, si tu juego tiene carpetas (css, js, img…), elige la <b>carpeta completa</b> (en computador) o un <b>archivo .zip</b> con todo (sirve también en celular):</p><input type="file" id="gmDir" webkitdirectory multiple onchange="if(this.files.length)$(\'gmF\').value=\'\'"><p class="px-hint" style="margin:10px 0 2px">📎 <b>Archivos que el juego necesita</b> (css, js, imágenes, sonidos, fuentes…): elige el HTML en el primer campo y aquí <b>todos sus archivos a la vez</b>. Sirve también para actualizar un juego: vuelve a elegir el HTML con sus archivos.</p><input type="file" id="gmX" multiple><input type="hidden" id="gmEid" value="'+esc(eg?eg.id:'')+'"><div class="en-grid">'+fld('gmT','Título del juego','text')+fld('gmD','Descripción corta','text')+'</div>'+imgPickHtml(eg)+'<h4 class="en-h">🧭 ¿A qué asignaturas pertenece? (marca una o varias)</h4>'+clsBoxes(eg?subsA(eg):[])+'<h4 class="en-h">🎓 ¿Para qué grados es? (marca uno o varios)</h4>'+grBoxes(eg?gradesOf(eg):[])+'<button class="modal-btn modal-btn-save" onclick="pubGame()">🚀 Publicar juego</button> <button class="modal-btn modal-btn-cancel" onclick="GM_EDIT=\'\';drawGames()">Limpiar</button><div id="gmPub"></div>',!!eg);
+  if(eg){$('gmT').value=eg.title||'';$('gmD').value=eg.desc||'';}
+  if(X.tc){$('trC').value=X.tc.code||'';$('trD').value=X.tc.days||10;}
 }
 
 async function importStatic(){
@@ -2998,7 +3074,7 @@ async function gameSource(P){
 }
 
 async function pubGame(){
-  let f=null;const eid=$('gmEid').value,t=$('gmT').value.trim(),d=$('gmD').value.trim(),e=$('gmE').value.trim()||'🎮',P=$('gmPub');
+  let f=null;const eid=$('gmEid').value,t=$('gmT').value.trim(),d=$('gmD').value.trim(),P=$('gmPub');
   try{f=await gameSource(P);}catch(er){showLockToast('⚠️ '+(er.message||er));P.innerHTML='';return;}
   const subs=[...document.querySelectorAll('.gmCls:checked')].map(x=>x.value);
   if(!t){showLockToast('⚠️ Escribe el título del juego');return;}if(!f&&!eid){showLockToast('⚠️ Elige el archivo HTML del juego');return;}
@@ -3010,7 +3086,7 @@ async function pubGame(){
     const L=await loadGameList();let g=L.find(x=>x.id===eid);
     if(!g){let id=t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||('juego-'+Date.now());while(L.some(x=>x.id===id))id+='-2';
       g={id,order:L.length+1,on:true,color:GCOL[L.length%GCOL.length],v:0,n:0,size:0};L.push(g);}
-    g.title=t;g.desc=d;g.emoji=e;g.grades=grades;g.subs=subs;g.subj=subs[0];g.dim=subDimA(subs[0]).k||'';
+    g.title=t;g.desc=d;g.emoji=g.emoji||'🎮';g.grades=grades;g.subs=subs;g.subj=subs[0];g.dim=subDimA(subs[0]).k||'';
     if(f){
       const kd=await CL.db.doc('gamekey/master').get();if(!kd.exists){showLockToast('⚠️ Falta guardar la clave de los juegos');return;}
       const key=await crypto.subtle.importKey('raw',b64bytes(kd.data().k),'AES-GCM',false,['encrypt']),iv=crypto.getRandomValues(new Uint8Array(12));
@@ -3019,13 +3095,16 @@ async function pubGame(){
       for(let i=0;i<n;i++){P.innerHTML='<div class="px-hint">Subiendo parte '+(i+1)+' de '+n+'…</div>';await CL.db.doc('gamedata/'+g.id+'_'+v+'_'+i).set({b:bytesB64(out.subarray(i*CH,(i+1)*CH))});}
       g.v=v;g.n=n;g.size=f.size;
     }
-    await saveGameList(L);GM_EDIT='';GM_OPEN.games=true;showLockToast('✅ Juego publicado: '+t);drawGames();
+    await saveGameList(L);GM_EDIT='';GM_OPEN.games=true;
+    const im=$('gmImg')&&$('gmImg').files[0];let imgMsg='';
+    if(im){try{await putGameImg(g.id,im);}catch(er){imgMsg=' (⚠️ la imagen no se guardó: '+(er.message||er.code)+')';}}
+    showLockToast('✅ Juego publicado: '+t+imgMsg);drawGames();
   }catch(er){showLockToast('⚠️ '+(er.code||er.message));P.innerHTML='';}
 }
 
 
 /* Juegos agrupados por dimensión y asignatura (un juego puede verse en varias, pero es uno solo) */
-const gameRow=(g,dd)=>{const d=dd||subDimA(subsA(g)[0])||{};return '<div class="px-row"'+(d.p?' style="background:'+d.p+';border-left:6px solid '+d.c+'"':'')+'><span>'+esc(g.emoji||'🎮')+' <b>'+esc(g.title)+'</b>'+(g.on===false?' · <span class="px-hint">🙈 oculto</span>':'')+'<br><span class="px-hint">'+esc(g.desc||'')+' · '+Math.round((g.size||0)/1024)+' KB</span><br>'+chips(g)+'<br>'+grChips(g)+'</span><span><button class="modal-btn modal-btn-cancel" onclick="moveGame(\''+g.id+'\',-1)">⬆️</button> <button class="modal-btn modal-btn-cancel" onclick="moveGame(\''+g.id+'\',1)">⬇️</button> <button class="modal-btn modal-btn-cancel" onclick="editGameF(\''+g.id+'\')">✏️ Editar</button> <button class="modal-btn modal-btn-cancel" onclick="toggleGame(\''+g.id+'\')">'+(g.on===false?'👁️ Mostrar':'🙈 Ocultar')+'</button> <button class="btn-pend-del" onclick="delGame(\''+g.id+'\')">🗑️ Eliminar</button></span></div>';};
+const gameRow=(g,dd)=>{const d=dd||subDimA(subsA(g)[0])||{};return '<div class="px-row"'+(d.p?' style="background:'+d.p+';border-left:6px solid '+d.c+'"':'')+'><span>'+gThumb(g)+' <b>'+esc(g.title)+'</b>'+(g.on===false?' · <span class="px-hint">🙈 oculto</span>':'')+'<br><span class="px-hint">'+esc(g.desc||'')+' · '+Math.round((g.size||0)/1024)+' KB</span><br>'+chips(g)+'<br>'+grChips(g)+'</span><span><button class="modal-btn modal-btn-cancel" onclick="moveGame(\''+g.id+'\',-1)">⬆️</button> <button class="modal-btn modal-btn-cancel" onclick="moveGame(\''+g.id+'\',1)">⬇️</button> <label class="modal-btn modal-btn-cancel" style="cursor:pointer;display:inline-block">🖼️ Imagen<input type="file" accept="image/*" style="display:none" onchange="setGameImg(\''+g.id+'\',this)"></label> '+(GIMGS[g.id]?'<button class="btn-pend-del" style="font-size:11px" onclick="delGameImg(\''+g.id+'\')">Quitar imagen</button> ':'')+'<button class="modal-btn modal-btn-cancel" onclick="editGameF(\''+g.id+'\')">✏️ Editar</button> <button class="modal-btn modal-btn-cancel" onclick="toggleGame(\''+g.id+'\')">'+(g.on===false?'👁️ Mostrar':'🙈 Ocultar')+'</button> <button class="btn-pend-del" onclick="delGame(\''+g.id+'\')">🗑️ Eliminar</button></span></div>';};
 function gamesByDim(gl){
   if(!gl.length)return'<div class="px-hint">Aún no has publicado juegos desde aquí.</div>';
   const S=[...gl].sort((a,b)=>(a.order||0)-(b.order||0));
@@ -3041,7 +3120,7 @@ function delGame(id){
   appConfirm('¿Eliminar este juego por completo? Dejará de verse en todas sus asignaturas y se borra de la nube.',async()=>{
     try{const L=await loadGameList(),g=L.find(x=>x.id===id);if(!g)return;
       for(let i=0;i<(g.n||0);i++){try{await CL.db.doc('gamedata/'+g.id+'_'+g.v+'_'+i).delete();}catch(e){}}
-      await saveGameList(L.filter(x=>x.id!==id));GM_OPEN.games=true;showLockToast('🗑️ Juego eliminado');drawGames();
+      await saveGameList(L.filter(x=>x.id!==id));try{await CL.db.doc('catalog/gimgs').set({[id]:''},{merge:true});}catch(e){}GM_OPEN.games=true;showLockToast('🗑️ Juego eliminado');drawGames();
     }catch(e){showLockToast('⚠️ '+(e.code||e.message));}
   });
 }
@@ -3063,7 +3142,7 @@ function colInner(){
   const rows=CL_TONES.map(([n,s,l])=>'<div class="px-hint" style="margin:6px 0 2px">'+n+'</div><div style="display:flex;flex-wrap:wrap;gap:3px">'+Array.from({length:24},(_,i)=>{const h=hsl2hex(i*15,s,l);return'<button type="button" onclick="colSet(\''+h+'\')" aria-label="'+h+'" style="width:24px;height:24px;border-radius:7px;border:1px solid rgba(0,0,0,.15);background:'+h+';cursor:pointer;padding:0"></button>';}).join('')+'</div>').join('');
   const grays='<div class="px-hint" style="margin:6px 0 2px">Blancos y grises</div><div style="display:flex;flex-wrap:wrap;gap:3px">'+[100,92,84,74,62,50,38,26,14,4].map(l=>{const h=hsl2hex(0,0,l);return'<button type="button" onclick="colSet(\''+h+'\')" aria-label="'+h+'" style="width:24px;height:24px;border-radius:7px;border:1px solid rgba(0,0,0,.2);background:'+h+';cursor:pointer;padding:0"></button>';}).join('')+'</div>';
   const sl=(n,v,col)=>'<label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700"><span style="width:14px;color:'+col+'">'+n+'</span><input type="range" id="cl'+n+'" min="0" max="255" value="'+v+'" oninput="colRGB()" style="flex:1"><span></span></label>';
-  return '<h4 class="en-h">🎨 Colores de las fichas <span class="px-hint">· admin B34</span></h4><p class="px-hint">Toca una ficha, elige si cambias el <b>fondo</b> o el <b>color del texto</b> y escoge de la gama de pasteles y colores vivos, del selector de color completo, de los controles RGB o escribe el código. Al final pulsa «Guardar colores».</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">'+chips+'</div>'
+  return '<h4 class="en-h">🎨 Colores de las fichas <span class="px-hint">· admin B36</span></h4><p class="px-hint">Toca una ficha, elige si cambias el <b>fondo</b> o el <b>color del texto</b> y escoge de la gama de pasteles y colores vivos, del selector de color completo, de los controles RGB o escribe el código. Al final pulsa «Guardar colores».</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">'+chips+'</div>'
    +'<div style="display:flex;gap:6px;margin:8px 0"><button type="button" class="modal-btn '+(f==='p'?'modal-btn-save':'modal-btn-cancel')+'" onclick="colSel(\''+k+'\',\'p\')">🖌️ Fondo de la ficha</button><button type="button" class="modal-btn '+(f==='c'?'modal-btn-save':'modal-btn-cancel')+'" onclick="colSel(\''+k+'\',\'c\')">🔤 Color del texto</button>'+(f==='c'?'<button type="button" class="modal-btn modal-btn-cancel" onclick="colAuto()">✨ Automático</button>':'')+'</div>'
    +rows+grays
    +'<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0"><label style="font-size:12px;font-weight:700">Selector completo<br><input type="color" id="clNat" value="'+cur+'" oninput="colSet(this.value,1)" style="width:64px;height:40px;padding:0;border:0;background:none"></label><label style="font-size:12px;font-weight:700">Código<br><input id="clHex" value="'+cur+'" maxlength="7" oninput="colHexIn(this.value)" style="width:96px;font-family:monospace;border:2px solid #E0D9FF;border-radius:10px;padding:8px"></label></div>'
