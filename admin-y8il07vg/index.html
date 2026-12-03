@@ -2844,20 +2844,51 @@ function grFilterHtml(gl){
   return '<p class="px-hint">🎓 En la página de juegos solo aparecen los grados que tienen juegos. Aquí ves todos para clasificar.</p><label class="px-hint"><b>Ver por grado:</b> <select onchange="GM_GR=this.value;GM_OPEN.games=true;drawGames()" style="border:2px solid #E0D9FF;border-radius:10px;padding:6px">'+opt('','Todos los grados ('+gl.length+')')+GRADES.map(x=>opt(x.id,x.e+' '+x.n+' ('+gl.filter(g=>gradesOf(g).includes(x.id)).length+')')).join('')+opt('none','⚠️ Sin grado ('+gl.filter(g=>!gradesOf(g).length).length+')')+'</select></label>';
 }
 const clsBoxes=sel=>STEAMA.map(d=>'<div class="cls-d" style="border-left:6px solid '+d.c+';background:'+d.p+'"><b style="color:'+d.c+'">'+d.k+' · '+d.n+'</b><div class="cls-s">'+d.s.map(x=>'<label><input type="checkbox" class="gmCls" value="'+esc(x)+'" '+(sel.includes(x)?'checked':'')+'> '+esc(x)+'</label>').join('')+'</div></div>').join('');
-/* ===== B36: imagen del banner de cada juego + prueba gratis ===== */
+/* ===== B36/B38: imagen del banner de cada juego + Prueba base ===== */
+/* ===== B37: etiquetas (tags) de cada juego para el buscador ===== */
+let GM_TAGS=[];
+const nzT=x=>String(x==null?'':x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+function parseTags(txt){
+  const t=String(txt||'').replace(/(^|\s)#+/g,'$1,').replace(/[\r\n]+/g,',');
+  const out=[],seen=new Set();
+  t.split(/[,;|•·]+/).forEach(x=>{x=x.replace(/^\s*(?:[-*–—]|\d+[.)])\s*/,'').replace(/\s+/g,' ').trim().slice(0,30);const k=nzT(x);if(x&&!seen.has(k)){seen.add(k);out.push(x);}});
+  return out.slice(0,20);
+}
+const tagsOfG=g=>Array.isArray(g.tags)?g.tags.filter(x=>typeof x==='string'&&x.trim()):[];
+function allTagsOf(L){const m=new Map();L.forEach(g=>tagsOfG(g).forEach(t=>{const k=nzT(t),o=m.get(k)||{l:t,n:0};o.n++;m.set(k,o);}));return [...m.values()].sort((a,b)=>b.n-a.n||a.l.localeCompare(b.l,'es')).map(x=>x.l);}
+const tagChips=g=>tagsOfG(g).length?tagsOfG(g).map(t=>'<span class="gm-chip" style="background:#E4D9FF">#'+esc(t)+'</span>').join(''):'<span class="gm-chip" style="background:#fff3cd">🏷️ sin etiquetas</span>';
+const tagsBox=eg=>'<h4 class="en-h">🏷️ Etiquetas para el buscador</h4><p class="px-hint">Pega aquí la lista de etiquetas del juego: separadas por coma, punto y coma o <b>una por línea</b> (también sirven los #hashtags). Los niños las usan para encontrar el juego en el buscador. Máximo 20 etiquetas de 30 letras. Ejemplo: <i>sílabas, lectoescritura, mpst</i>.<br>💡 Truco: pídele a Claude o Gemini «dame 10 etiquetas cortas para este juego» y pega aquí lo que te responda.</p><textarea id="gmTags" rows="4" placeholder="sílabas, lectoescritura, mpst" oninput="tagPrev()" style="width:100%;border:2px solid #E0D9FF;border-radius:12px;padding:10px;font:600 14px Quicksand,sans-serif;box-sizing:border-box"></textarea><div id="gmTagPrev" style="margin:6px 0"></div><div id="gmTagSug" style="margin:4px 0 8px"></div>'+(eg?'<button type="button" class="modal-btn modal-btn-save" onclick="saveTagsOnly()">💾 Guardar solo las etiquetas</button><p class="px-hint">Esto guarda únicamente las etiquetas, sin volver a subir el juego.</p>':'');
+function tagPrev(){
+  const el=$('gmTags');if(!el||!$('gmTagPrev'))return;const L=parseTags(el.value);
+  $('gmTagPrev').innerHTML=L.length?'<span class="px-hint">'+L.length+' etiqueta'+(L.length===1?'':'s')+' detectada'+(L.length===1?'':'s')+':</span> '+L.map(t=>'<span class="gm-chip" style="background:#E4D9FF">#'+esc(t)+'</span>').join(''):'<span class="px-hint">Aún sin etiquetas.</span>';
+  const have=new Set(L.map(nzT)),sug=GM_TAGS.filter(t=>!have.has(nzT(t))).slice(0,24);
+  $('gmTagSug').innerHTML=sug.length?'<span class="px-hint">➕ Ya usadas en otros juegos (toca para agregar):</span><br>'+sug.map(t=>'<button type="button" class="gm-chip" data-t="'+esc(t)+'" onclick="addTag(this.dataset.t)" style="background:#fff;border:1.5px dashed #9C88FF;cursor:pointer">+ '+esc(t)+'</button>').join(''):'';
+}
+function addTag(t){const el=$('gmTags');if(!el)return;const v=el.value.replace(/[\s,;]+$/,'');el.value=(v?v+', ':'')+t;tagPrev();}
+async function saveTagsOnly(){
+  const id=$('gmEid').value;if(!id)return;
+  try{const L=await loadGameList(),g=L.find(x=>x.id===id);if(!g){showLockToast('⚠️ No encuentro el juego');return;}
+    g.tags=parseTags($('gmTags').value);await saveGameList(L);GM_EDIT='';GM_OPEN.games=true;showLockToast('🏷️ Etiquetas guardadas ('+g.tags.length+')');drawGames();
+  }catch(er){showLockToast('⚠️ '+(er.code||er.message));}
+}
+async function editTags(id){GM_EDIT=id;GM_OPEN.add=true;await drawGames();const e=$('gmTags');if(e){if(e.scrollIntoView)e.scrollIntoView({behavior:'smooth',block:'center'});e.focus();}}
 let GIMGS={};
-const TRIAL_RULES=`// ===== B36 · Prueba gratis e imágenes de los juegos =====
+const TRIAL_RULES=`// ===== B38 · Prueba base (solo los juegos elegidos) e imágenes =====
 // Pega este bloque DENTRO de:  match /databases/{database}/documents { ... }
 // sin borrar las reglas que ya tienes. Luego pulsa "Publicar".
 function steamAdmin() {
   return request.auth != null
     && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.role == 'admin';
 }
-function steamTrialOk() {
+function steamTrialOn() {
   let cfg = get(/databases/$(database)/documents/trial/config).data;
   let t = get(/databases/$(database)/documents/trials/$(request.auth.uid)).data;
   return request.auth != null && cfg.on == true
     && request.time < t.start + duration.value(cfg.days, 'd');
+}
+// El documento de cada parte se llama  idJuego_version_numero
+function steamTrialGame(id) {
+  return id.split('_')[0] in get(/databases/$(database)/documents/trial/config).data.get('games', []);
 }
 match /trial/{d} {
   allow read: if request.auth != null;
@@ -2869,8 +2900,8 @@ match /trials/{uid} {
   allow read: if request.auth != null && (request.auth.uid == uid || steamAdmin());
   allow delete: if steamAdmin();
 }
-match /gamekey/{d} { allow read: if steamTrialOk(); }
-match /gamedata/{d} { allow read: if steamTrialOk(); }
+match /gamekey/{d} { allow read: if steamTrialOn(); }
+match /gamedata/{id} { allow read: if steamTrialOn() && steamTrialGame(id); }
 match /catalog/gimgs {
   allow read: if true;
   allow write: if steamAdmin();
@@ -2885,32 +2916,52 @@ async function putGameImg(id,file){
 }
 async function setGameImg(id,inp){const f=inp.files[0];if(!f)return;try{await putGameImg(id,f);GM_OPEN.games=true;showLockToast('🖼️ Imagen del juego guardada');drawGames();}catch(e){showLockToast('⚠️ '+(e.message||e.code));}}
 async function delGameImg(id){try{await CL.db.doc('catalog/gimgs').set({[id]:''},{merge:true});delete GIMGS[id];GM_OPEN.games=true;showLockToast('Imagen quitada: se verá la estrellita');drawGames();}catch(e){showLockToast('⚠️ '+(e.code||e.message));}}
-const gThumb=g=>GIMGS[g.id]?'<img src="'+esc(GIMGS[g.id])+'" style="width:64px;height:36px;object-fit:cover;border-radius:8px;vertical-align:middle">':'<span class="gm-chip" style="background:#fff3cd">sin imagen</span>';
-const imgPickHtml=eg=>'<h4 class="en-h">🖼️ Imagen del banner del juego</h4><p class="px-hint">Es la imagen que ven los niños arriba de la tarjeta del juego (en vez del emoji). Se recorta al centro en formato horizontal 16:9 y se comprime sola. Si no eliges una, se muestra la estrellita de Universo STEAM.</p>'+(eg&&GIMGS[eg.id]?'<img src="'+esc(GIMGS[eg.id])+'" style="width:160px;height:90px;object-fit:cover;border-radius:12px;display:block;margin:4px 0">':'')+'<input type="file" id="gmImg" accept="image/*">';
+const gThumb=g=>GIMGS[g.id]?'<img src="'+esc(GIMGS[g.id])+'" style="width:64px;height:36px;object-fit:cover;border-radius:8px;vertical-align:middle">':(g.emoji?'<span style="display:inline-flex;width:64px;height:36px;align-items:center;justify-content:center;font-size:24px;background:#F3EEFF;border-radius:8px;vertical-align:middle">'+esc(g.emoji)+'</span>':'<span class="gm-chip" style="background:#fff3cd">sin imagen</span>');
+const imgPickHtml=eg=>'<h4 class="en-h">🖼️ Banner del juego: imagen o emoji</h4><p class="px-hint">Es lo que ven los niños arriba de la tarjeta del juego. Puedes elegir <b>una imagen</b> (se recorta al centro en formato horizontal 16:9 y se comprime sola) o <b>un emoji</b>. Si hay imagen se ve la imagen; si no hay imagen se ve el emoji; y si no hay ninguno, se muestra la estrellita de Universo STEAM.</p><div class="en-grid">'+fld('gmE','Emoji (opcional)','text')+'</div>'+(eg&&GIMGS[eg.id]?'<img src="'+esc(GIMGS[eg.id])+'" style="width:160px;height:90px;object-fit:cover;border-radius:12px;display:block;margin:4px 0">':'')+'<input type="file" id="gmImg" accept="image/*">';
+let TRG=[],GM_GL=[];
 async function gmExtras(){
   const X={gi:{},tc:null,tn:null,err:''};
   try{const d=await CL.db.doc('catalog/gimgs').get();X.gi=d.exists?d.data():{};}catch(e){}
-  try{let d=await CL.db.doc('trial/config').get();if(!d.exists){await CL.db.doc('trial/config').set({on:true,code:'PRUEBA10DIAS',days:10,updatedAt:Date.now()});d=await CL.db.doc('trial/config').get();}X.tc=d.data();}catch(e){X.err=e.code||e.message;}
+  try{let d=await CL.db.doc('trial/config').get();if(!d.exists){await CL.db.doc('trial/config').set({on:true,code:'PRUEBA10DIAS',days:10,games:[],updatedAt:Date.now()});d=await CL.db.doc('trial/config').get();}X.tc=d.data();TRG=Array.isArray(X.tc.games)?X.tc.games:[];}catch(e){X.err=e.code||e.message;}
   try{const s=await CL.db.collection('trials').get();X.tn=s.size;}catch(e){}
   GIMGS=X.gi||{};return X;
 }
-function trialBlock(X){
-  const on=X.tc&&X.tc.on!==false;
-  return dt('trial','🎁 Prueba gratis'+(X.tc?(on?' · ✅ activa':' · ⛔ apagada'):' · ⚠️ sin configurar'),
-    '<p class="px-hint">Cualquier dispositivo nuevo ve las fichas y los juegos, pero bloqueados. El código de prueba aparece en la pantalla de la página de juegos: al escribirlo, ese dispositivo juega por los días que indiques. Cuando termina, debe escribir un código de Universo STEAM (los códigos de siempre, que puedes <b>desactivar</b> o <b>liberar</b> abajo).</p>'
+function trialBlock(X,gl){
+  const on=X.tc&&X.tc.on!==false;gl=gl||[];
+  const lst=gl.length?'<div style="max-height:260px;overflow:auto;border:2px solid #E0D9FF;border-radius:14px;padding:6px 10px;background:#fff">'+gl.map(g=>'<label style="display:block;padding:6px 0;font-weight:600;border-bottom:1px solid #F0ECFF"><input type="checkbox" '+(TRG.includes(g.id)?'checked':'')+' onchange="setTrialGame(\''+g.id+'\',this.checked,true)"> '+esc(g.title)+'</label>').join('')+'</div><p class="px-hint">🎁 En la prueba: <b id="trgN">'+gl.filter(g=>TRG.includes(g.id)).length+'</b> de '+gl.length+' juegos. Se guarda al marcar.</p><button class="modal-btn modal-btn-cancel" onclick="setTrialAll(true)">✅ Marcar todos</button> <button class="modal-btn modal-btn-cancel" onclick="setTrialAll(false)">Quitar todos</button>':'<div class="px-hint">Aún no hay juegos publicados desde aquí.</div>';
+  return dt('trial','🎁 Prueba base'+(X.tc?(on?' · ✅ activa':' · ⛔ apagada'):' · ⚠️ sin configurar'),
+    '<p class="px-hint">Cualquier dispositivo nuevo ve <b>todas</b> las fichas y los juegos. Los que marques abajo con 🎁 se pueden jugar con el <b>código de prueba base</b> durante los días que indiques; los demás se ven en gris y piden un código de Universo STEAM (los códigos de siempre, que son gratis pero limitados, y que puedes <b>desactivar</b> o <b>liberar</b> abajo).</p>'
     +(X.err?'<div class="px-row late"><span>⚠️ No se pudo leer o guardar la prueba ('+esc(X.err)+'). Falta pegar las reglas de Firebase de la prueba (están más abajo, en «Reglas de Firebase»).</span></div>':'')
-    +'<div class="en-grid">'+fld('trC','Código de prueba (12 letras o números)','text')+fld('trD','Días de prueba (1 a 90)','number')+'</div>'
-    +'<label class="px-hint" style="display:block;margin:6px 0"><input type="checkbox" id="trOn" '+(on?'checked':'')+'> Prueba gratis activa (si la apagas, nadie nuevo puede empezarla y las pruebas en curso se bloquean)</label>'
-    +'<button class="modal-btn modal-btn-save" onclick="saveTrial()">💾 Guardar prueba</button> '
+    +'<h4 class="en-h">🎁 Juegos incluidos en la Prueba base</h4>'+lst
+    +'<h4 class="en-h">⚙️ Código y duración</h4><div class="en-grid">'+fld('trC','Código de prueba (12 letras o números)','text')+fld('trD','Días de prueba (1 a 90)','number')+'</div>'
+    +'<label class="px-hint" style="display:block;margin:6px 0"><input type="checkbox" id="trOn" '+(on?'checked':'')+'> Prueba base activa (si la apagas, nadie nuevo puede empezarla y las pruebas en curso se bloquean)</label>'
+    +'<button class="modal-btn modal-btn-save" onclick="saveTrial()">💾 Guardar código y días</button> '
     +'<p class="px-hint">📱 Dispositivos que ya iniciaron la prueba: <b>'+(X.tn===null?'—':X.tn)+'</b></p>'
     +(X.tn?'<button class="modal-btn modal-btn-cancel" onclick="resetTrials()">🧹 Reiniciar las pruebas de todos los dispositivos</button>':'')
-    +'<details class="gm-det"><summary>📋 Reglas de Firebase (se pegan una sola vez)</summary><p class="px-hint">Entra a Firebase → Firestore Database → Reglas. Pega este bloque dentro de <b>match /databases/{database}/documents { … }</b> sin borrar lo que ya tienes y pulsa Publicar.</p><textarea rows="12" readonly onclick="this.select()" style="width:100%;box-sizing:border-box;border:2px solid #E0D9FF;border-radius:14px;padding:10px;font-family:monospace;font-size:12px">'+esc(TRIAL_RULES)+'</textarea><button class="modal-btn modal-btn-save" onclick="copyTxt(TRIAL_RULES,\'📋 Reglas copiadas: pégalas en Firebase\')">📋 Copiar reglas</button></details>',false);
+    +'<details class="gm-det"><summary>📋 Reglas de Firebase (se pegan una sola vez)</summary><p class="px-hint">Entra a Firebase → Firestore Database → Reglas. Pega este bloque dentro de <b>match /databases/{database}/documents { … }</b> sin borrar lo que ya tienes y pulsa Publicar. (Si usas el archivo de reglas completo que te entregó Claude, no hace falta.)</p><textarea rows="12" readonly onclick="this.select()" style="width:100%;box-sizing:border-box;border:2px solid #E0D9FF;border-radius:14px;padding:10px;font-family:monospace;font-size:12px">'+esc(TRIAL_RULES)+'</textarea><button class="modal-btn modal-btn-save" onclick="copyTxt(TRIAL_RULES,\'📋 Reglas copiadas: pégalas en Firebase\')">📋 Copiar reglas</button></details>',false);
 }
+async function setTrialGame(id,on,quiet){
+  try{
+    const ref=CL.db.doc('trial/config'),d=await ref.get(),c=d.exists?d.data():{};
+    let L=Array.isArray(c.games)?c.games.slice():[];const has=L.includes(id);
+    if(on&&!has)L.push(id);if(!on&&has)L=L.filter(x=>x!==id);
+    await ref.set(Object.assign(d.exists?{}:{on:true,code:'PRUEBA10DIAS',days:10},{games:L,updatedAt:Date.now()}),{merge:true});
+    TRG=L;
+    if(quiet){const n=$('trgN');if(n)n.textContent=GM_GL.filter(g=>L.includes(g.id)).length;showLockToast(on?'🎁 Incluido en la Prueba base':'Quitado de la Prueba base');}
+    else{GM_OPEN.trial=true;GM_OPEN.games=true;showLockToast(on?'🎁 Incluido en la Prueba base':'Quitado de la Prueba base');drawGames();}
+  }catch(e){showLockToast('⚠️ '+(e.code||e.message));}
+}
+async function setTrialAll(on){
+  try{const L=on?GM_GL.map(g=>g.id):[];await CL.db.doc('trial/config').set({games:L,updatedAt:Date.now()},{merge:true});TRG=L;GM_OPEN.trial=true;showLockToast(on?'🎁 Todos los juegos quedaron en la Prueba base':'Ningún juego quedó en la Prueba base');drawGames();}
+  catch(e){showLockToast('⚠️ '+(e.code||e.message));}
+}
+const trgChip=g=>TRG.includes(g.id)?'<span class="gm-chip" style="background:#FFD6E7">🎁 En la Prueba base</span>':'<span class="gm-chip" style="background:#eee">⚪ Solo con código</span>';
+const trgPick=eg=>'<h4 class="en-h">🎁 Prueba base</h4><label class="px-hint" style="display:block"><input type="checkbox" id="gmTrg" '+(eg&&TRG.includes(eg.id)?'checked':'')+'> Incluir este juego en la <b>Prueba base</b>: se podrá jugar gratis con el código de prueba. Si no lo marcas, se verá en gris y pedirá un código de Universo STEAM.</label>';
 async function saveTrial(){
   const code=($('trC').value||'').toUpperCase().replace(/[^A-Z0-9]/g,''),days=parseInt($('trD').value),on=$('trOn').checked;
   if(code.length!==12){showLockToast('⚠️ El código de prueba debe tener exactamente 12 letras o números');return;}
   if(!(days>=1&&days<=90)){showLockToast('⚠️ Los días deben estar entre 1 y 90');return;}
-  try{await CL.db.doc('trial/config').set({on,code,days,updatedAt:Date.now()});GM_OPEN.trial=true;showLockToast('✅ Prueba guardada');drawGames();}catch(e){showLockToast('⚠️ '+(e.code||e.message));}
+  try{await CL.db.doc('trial/config').set({on,code,days,updatedAt:Date.now()},{merge:true});GM_OPEN.trial=true;showLockToast('✅ Prueba base guardada');drawGames();}catch(e){showLockToast('⚠️ '+(e.code||e.message));}
 }
 function resetTrials(){askTyped('Esto borra el inicio de la prueba de todos los dispositivos: podrán volver a probar los juegos. Escribe REINICIAR para confirmar:','REINICIAR',async()=>{
   try{const s=await CL.db.collection('trials').get(),ids=[];s.forEach(d=>ids.push(d.id));for(let i=0;i<ids.length;i+=400){const Bt=CL.db.batch();ids.slice(i,i+400).forEach(x=>Bt.delete(CL.db.doc('trials/'+x)));await Bt.commit();}GM_OPEN.trial=true;showLockToast('🧹 Pruebas reiniciadas ('+ids.length+')');drawGames();}catch(e){showLockToast('⚠️ '+(e.code||e.message));}});}
@@ -2918,7 +2969,7 @@ async function drawGames(){
   const B=$('gmBody');B.innerHTML='<div class="px-hint">Cargando…</div>';let kd,cs,gl,rq,cv;
   try{kd=await CL.db.doc('gamekey/master').get();cs=await CL.db.collection('codes').get();gl=await loadGameList();rq=await CL.db.collection('requests').get();const cd=await CL.db.doc('catalog/covers').get();cv=cd.exists?cd.data():{};try{const kc=await CL.db.doc('catalog/colors').get();if(!COLDIRTY||!Object.keys(COLW).length)colInit(kc.exists?kc.data():{});}catch(e){if(!Object.keys(COLW).length)colInit({});}}
   catch(e){B.innerHTML='<div class="px-row late"><span>⛔ '+esc(e.code||e.message)+' — revisa que las reglas de Firestore estén actualizadas y que el acceso anónimo esté activado.</span></div>';return;}
-  const X=await gmExtras();
+  const X=await gmExtras();GM_TAGS=allTagsOf(gl);GM_GL=gl;
   let st=[];try{st=await (await fetch(GAMES_URL+'games/catalog.json',{cache:'no-store'})).json();}catch(e){}
   const fix=gl.filter(g=>!subsA(g).length&&st.some(s=>s.id===g.id&&subsA(s).length));
   if(fix.length){fix.forEach(g=>{g.subs=subsA(st.find(s=>s.id===g.id));});try{await saveGameList(gl);}catch(e){}}
@@ -2933,12 +2984,14 @@ async function drawGames(){
   const eg=gl.find(x=>x.id===GM_EDIT)||null;
   B.innerHTML=gamesLinkBlock()+reqBlock(rq)+(faltan.length&&kd.exists?'<div class="px-row late"><span>📥 Hay <b>'+faltan.length+'</b> juego(s) publicados como archivos que aún no puedes editar desde aquí:<br><span class="px-hint">'+faltan.map(g=>esc(g.title)).join(' · ')+'</span></span><span><button class="modal-btn modal-btn-save" onclick="importStatic()">📥 Pasarlos a Admin</button></span></div><div id="gmImp"></div>':'')
    +(kd.exists?'<div class="px-row ok"><span>🔑 Clave de los juegos guardada</span></div>':'<div class="px-row late"><span>⚠️ Falta la clave de los juegos</span></div><p class="px-hint">Pega la clave del archivo CLAVE_JUEGOS (una sola vez).</p><div class="en-grid">'+fld('gmK','Clave','text')+'</div><button class="modal-btn modal-btn-save" onclick="saveGameKey()">Guardar clave</button>')
-   +trialBlock(X)+'<h4 class="en-h">➕ Crear códigos</h4><div class="en-grid">'+fld('gmN','Cantidad (1 a 3)','number')+fld('gmL','Etiqueta (familia o nota)','text')+'</div><button class="modal-btn modal-btn-save" onclick="mkCodes()">Generar códigos</button><div id="gmNew"></div>'
+   +trialBlock(X,gl)+'<h4 class="en-h">➕ Crear códigos</h4><div class="en-grid">'+fld('gmN','Cantidad (1 a 3)','number')+fld('gmL','Etiqueta (familia o nota)','text')+'</div><button class="modal-btn modal-btn-save" onclick="mkCodes()">Generar códigos</button><div id="gmNew"></div>'
    +dt('codes','🎟️ Códigos ('+L.length+' · '+activos+' activos)',(libres?'<button class="modal-btn modal-btn-cancel" onclick="delFreeCodes()">🧹 Eliminar todos los códigos libres ('+libres+')</button>':'')+(famHtml||'<div class="px-hint">Aún no hay códigos.</div>'),false)
    +dt('games','🎮 Juegos publicados desde aquí ('+gl.length+')',grFilterHtml(gl)+(grFilter(gl).length||!gl.length?gamesByDim(grFilter(gl)):'<div class="px-hint">No hay juegos para esta selección.</div>'),false)
    +dt('cov','🖼️ Carátulas y colores de las fichas STEAM',coverHtml(cv)+colorHtml(),false)
-   +dt('add',eg?'✏️ Editando: '+esc(eg.title):'➕ Agregar un juego nuevo','<p id="gmFormT" class="px-hint">'+(eg?'Cambia lo que necesites. Elige un archivo solo si quieres reemplazar el juego.':'1) Elige el archivo HTML del juego, un .zip o la carpeta completa del juego (con sus css, js e img): se empaqueta sola en un único archivo. 2) Escribe título y descripción. 3) Marca <b>todas</b> las asignaturas a las que pertenece (puede ser más de una, de varias dimensiones). 4) Marca <b>los grados</b> para los que sirve. 5) Pulsa «Publicar».')+'</p><input type="file" id="gmF" accept=".html,.htm,.zip,text/html,application/zip" onchange="if(this.files.length&&$(\'gmDir\'))$(\'gmDir\').value=\'\'"><p class="px-hint" style="margin:6px 0 2px">…o, si tu juego tiene carpetas (css, js, img…), elige la <b>carpeta completa</b> (en computador) o un <b>archivo .zip</b> con todo (sirve también en celular):</p><input type="file" id="gmDir" webkitdirectory multiple onchange="if(this.files.length)$(\'gmF\').value=\'\'"><p class="px-hint" style="margin:10px 0 2px">📎 <b>Archivos que el juego necesita</b> (css, js, imágenes, sonidos, fuentes…): elige el HTML en el primer campo y aquí <b>todos sus archivos a la vez</b>. Sirve también para actualizar un juego: vuelve a elegir el HTML con sus archivos.</p><input type="file" id="gmX" multiple><input type="hidden" id="gmEid" value="'+esc(eg?eg.id:'')+'"><div class="en-grid">'+fld('gmT','Título del juego','text')+fld('gmD','Descripción corta','text')+'</div>'+imgPickHtml(eg)+'<h4 class="en-h">🧭 ¿A qué asignaturas pertenece? (marca una o varias)</h4>'+clsBoxes(eg?subsA(eg):[])+'<h4 class="en-h">🎓 ¿Para qué grados es? (marca uno o varios)</h4>'+grBoxes(eg?gradesOf(eg):[])+'<button class="modal-btn modal-btn-save" onclick="pubGame()">🚀 Publicar juego</button> <button class="modal-btn modal-btn-cancel" onclick="GM_EDIT=\'\';drawGames()">Limpiar</button><div id="gmPub"></div>',!!eg);
+   +dt('add',eg?'✏️ Editando: '+esc(eg.title):'➕ Agregar un juego nuevo','<p id="gmFormT" class="px-hint">'+(eg?'Cambia lo que necesites. Elige un archivo solo si quieres reemplazar el juego.':'1) Elige el archivo HTML del juego, un .zip o la carpeta completa del juego (con sus css, js e img): se empaqueta sola en un único archivo. 2) Escribe título y descripción. 3) Marca <b>todas</b> las asignaturas a las que pertenece (puede ser más de una, de varias dimensiones). 4) Marca <b>los grados</b> para los que sirve. 5) Pulsa «Publicar».')+'</p><input type="file" id="gmF" accept=".html,.htm,.zip,text/html,application/zip" onchange="if(this.files.length&&$(\'gmDir\'))$(\'gmDir\').value=\'\'"><p class="px-hint" style="margin:6px 0 2px">…o, si tu juego tiene carpetas (css, js, img…), elige la <b>carpeta completa</b> (en computador) o un <b>archivo .zip</b> con todo (sirve también en celular):</p><input type="file" id="gmDir" webkitdirectory multiple onchange="if(this.files.length)$(\'gmF\').value=\'\'"><p class="px-hint" style="margin:10px 0 2px">📎 <b>Archivos que el juego necesita</b> (css, js, imágenes, sonidos, fuentes…): elige el HTML en el primer campo y aquí <b>todos sus archivos a la vez</b>. Sirve también para actualizar un juego: vuelve a elegir el HTML con sus archivos.</p><input type="file" id="gmX" multiple><input type="hidden" id="gmEid" value="'+esc(eg?eg.id:'')+'"><div class="en-grid">'+fld('gmT','Título del juego','text')+fld('gmD','Descripción corta','text')+'</div>'+imgPickHtml(eg)+trgPick(eg)+tagsBox(eg)+'<h4 class="en-h">🧭 ¿A qué asignaturas pertenece? (marca una o varias)</h4>'+clsBoxes(eg?subsA(eg):[])+'<h4 class="en-h">🎓 ¿Para qué grados es? (marca uno o varios)</h4>'+grBoxes(eg?gradesOf(eg):[])+'<button class="modal-btn modal-btn-save" onclick="pubGame()">🚀 Publicar juego</button> <button class="modal-btn modal-btn-cancel" onclick="GM_EDIT=\'\';drawGames()">Limpiar</button><div id="gmPub"></div>',!!eg);
   if(eg){$('gmT').value=eg.title||'';$('gmD').value=eg.desc||'';}
+  if($('gmE'))$('gmE').value=eg?(eg.emoji||''):'';
+  if($('gmTags')){$('gmTags').value=eg?tagsOfG(eg).join(', '):'';tagPrev();}
   if(X.tc){$('trC').value=X.tc.code||'';$('trD').value=X.tc.days||10;}
 }
 
@@ -3086,7 +3139,7 @@ async function pubGame(){
     const L=await loadGameList();let g=L.find(x=>x.id===eid);
     if(!g){let id=t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||('juego-'+Date.now());while(L.some(x=>x.id===id))id+='-2';
       g={id,order:L.length+1,on:true,color:GCOL[L.length%GCOL.length],v:0,n:0,size:0};L.push(g);}
-    g.title=t;g.desc=d;g.emoji=g.emoji||'🎮';g.grades=grades;g.subs=subs;g.subj=subs[0];g.dim=subDimA(subs[0]).k||'';
+    g.title=t;g.desc=d;if($('gmTags'))g.tags=parseTags($('gmTags').value);g.emoji=$('gmE')?Array.from(($('gmE').value||'').trim()).slice(0,6).join(''):(g.emoji||'');g.grades=grades;g.subs=subs;g.subj=subs[0];g.dim=subDimA(subs[0]).k||'';
     if(f){
       const kd=await CL.db.doc('gamekey/master').get();if(!kd.exists){showLockToast('⚠️ Falta guardar la clave de los juegos');return;}
       const key=await crypto.subtle.importKey('raw',b64bytes(kd.data().k),'AES-GCM',false,['encrypt']),iv=crypto.getRandomValues(new Uint8Array(12));
@@ -3096,6 +3149,7 @@ async function pubGame(){
       g.v=v;g.n=n;g.size=f.size;
     }
     await saveGameList(L);GM_EDIT='';GM_OPEN.games=true;
+    if($('gmTrg')){try{await setTrialGame(g.id,$('gmTrg').checked,true);}catch(er){}}
     const im=$('gmImg')&&$('gmImg').files[0];let imgMsg='';
     if(im){try{await putGameImg(g.id,im);}catch(er){imgMsg=' (⚠️ la imagen no se guardó: '+(er.message||er.code)+')';}}
     showLockToast('✅ Juego publicado: '+t+imgMsg);drawGames();
@@ -3104,7 +3158,7 @@ async function pubGame(){
 
 
 /* Juegos agrupados por dimensión y asignatura (un juego puede verse en varias, pero es uno solo) */
-const gameRow=(g,dd)=>{const d=dd||subDimA(subsA(g)[0])||{};return '<div class="px-row"'+(d.p?' style="background:'+d.p+';border-left:6px solid '+d.c+'"':'')+'><span>'+gThumb(g)+' <b>'+esc(g.title)+'</b>'+(g.on===false?' · <span class="px-hint">🙈 oculto</span>':'')+'<br><span class="px-hint">'+esc(g.desc||'')+' · '+Math.round((g.size||0)/1024)+' KB</span><br>'+chips(g)+'<br>'+grChips(g)+'</span><span><button class="modal-btn modal-btn-cancel" onclick="moveGame(\''+g.id+'\',-1)">⬆️</button> <button class="modal-btn modal-btn-cancel" onclick="moveGame(\''+g.id+'\',1)">⬇️</button> <label class="modal-btn modal-btn-cancel" style="cursor:pointer;display:inline-block">🖼️ Imagen<input type="file" accept="image/*" style="display:none" onchange="setGameImg(\''+g.id+'\',this)"></label> '+(GIMGS[g.id]?'<button class="btn-pend-del" style="font-size:11px" onclick="delGameImg(\''+g.id+'\')">Quitar imagen</button> ':'')+'<button class="modal-btn modal-btn-cancel" onclick="editGameF(\''+g.id+'\')">✏️ Editar</button> <button class="modal-btn modal-btn-cancel" onclick="toggleGame(\''+g.id+'\')">'+(g.on===false?'👁️ Mostrar':'🙈 Ocultar')+'</button> <button class="btn-pend-del" onclick="delGame(\''+g.id+'\')">🗑️ Eliminar</button></span></div>';};
+const gameRow=(g,dd)=>{const d=dd||subDimA(subsA(g)[0])||{};return '<div class="px-row"'+(d.p?' style="background:'+d.p+';border-left:6px solid '+d.c+'"':'')+'><span>'+gThumb(g)+' <b>'+esc(g.title)+'</b>'+(g.on===false?' · <span class="px-hint">🙈 oculto</span>':'')+'<br><span class="px-hint">'+esc(g.desc||'')+' · '+Math.round((g.size||0)/1024)+' KB</span><br>'+chips(g)+'<br>'+grChips(g)+'<br>'+trgChip(g)+' '+tagChips(g)+'</span><span><button class="modal-btn modal-btn-cancel" onclick="moveGame(\''+g.id+'\',-1)">⬆️</button> <button class="modal-btn modal-btn-cancel" onclick="moveGame(\''+g.id+'\',1)">⬇️</button> <label class="modal-btn modal-btn-cancel" style="cursor:pointer;display:inline-block">🖼️ Imagen<input type="file" accept="image/*" style="display:none" onchange="setGameImg(\''+g.id+'\',this)"></label> '+(GIMGS[g.id]?'<button class="btn-pend-del" style="font-size:11px" onclick="delGameImg(\''+g.id+'\')">Quitar imagen</button> ':'')+'<button class="modal-btn modal-btn-cancel" onclick="setTrialGame(\''+g.id+'\','+(TRG.includes(g.id)?'false':'true')+')">'+(TRG.includes(g.id)?'🎁 Quitar de la prueba':'🎁 Poner en la prueba')+'</button> <button class="modal-btn modal-btn-cancel" onclick="editTags(\''+g.id+'\')">🏷️ Etiquetas</button> <button class="modal-btn modal-btn-cancel" onclick="editGameF(\''+g.id+'\')">✏️ Editar</button> <button class="modal-btn modal-btn-cancel" onclick="toggleGame(\''+g.id+'\')">'+(g.on===false?'👁️ Mostrar':'🙈 Ocultar')+'</button> <button class="btn-pend-del" onclick="delGame(\''+g.id+'\')">🗑️ Eliminar</button></span></div>';};
 function gamesByDim(gl){
   if(!gl.length)return'<div class="px-hint">Aún no has publicado juegos desde aquí.</div>';
   const S=[...gl].sort((a,b)=>(a.order||0)-(b.order||0));
@@ -3120,7 +3174,7 @@ function delGame(id){
   appConfirm('¿Eliminar este juego por completo? Dejará de verse en todas sus asignaturas y se borra de la nube.',async()=>{
     try{const L=await loadGameList(),g=L.find(x=>x.id===id);if(!g)return;
       for(let i=0;i<(g.n||0);i++){try{await CL.db.doc('gamedata/'+g.id+'_'+g.v+'_'+i).delete();}catch(e){}}
-      await saveGameList(L.filter(x=>x.id!==id));try{await CL.db.doc('catalog/gimgs').set({[id]:''},{merge:true});}catch(e){}GM_OPEN.games=true;showLockToast('🗑️ Juego eliminado');drawGames();
+      await saveGameList(L.filter(x=>x.id!==id));try{await CL.db.doc('catalog/gimgs').set({[id]:''},{merge:true});}catch(e){}try{if(TRG.includes(id))await setTrialGame(id,false,true);}catch(e){}GM_OPEN.games=true;showLockToast('🗑️ Juego eliminado');drawGames();
     }catch(e){showLockToast('⚠️ '+(e.code||e.message));}
   });
 }
@@ -3142,7 +3196,7 @@ function colInner(){
   const rows=CL_TONES.map(([n,s,l])=>'<div class="px-hint" style="margin:6px 0 2px">'+n+'</div><div style="display:flex;flex-wrap:wrap;gap:3px">'+Array.from({length:24},(_,i)=>{const h=hsl2hex(i*15,s,l);return'<button type="button" onclick="colSet(\''+h+'\')" aria-label="'+h+'" style="width:24px;height:24px;border-radius:7px;border:1px solid rgba(0,0,0,.15);background:'+h+';cursor:pointer;padding:0"></button>';}).join('')+'</div>').join('');
   const grays='<div class="px-hint" style="margin:6px 0 2px">Blancos y grises</div><div style="display:flex;flex-wrap:wrap;gap:3px">'+[100,92,84,74,62,50,38,26,14,4].map(l=>{const h=hsl2hex(0,0,l);return'<button type="button" onclick="colSet(\''+h+'\')" aria-label="'+h+'" style="width:24px;height:24px;border-radius:7px;border:1px solid rgba(0,0,0,.2);background:'+h+';cursor:pointer;padding:0"></button>';}).join('')+'</div>';
   const sl=(n,v,col)=>'<label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700"><span style="width:14px;color:'+col+'">'+n+'</span><input type="range" id="cl'+n+'" min="0" max="255" value="'+v+'" oninput="colRGB()" style="flex:1"><span></span></label>';
-  return '<h4 class="en-h">🎨 Colores de las fichas <span class="px-hint">· admin B36</span></h4><p class="px-hint">Toca una ficha, elige si cambias el <b>fondo</b> o el <b>color del texto</b> y escoge de la gama de pasteles y colores vivos, del selector de color completo, de los controles RGB o escribe el código. Al final pulsa «Guardar colores».</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">'+chips+'</div>'
+  return '<h4 class="en-h">🎨 Colores de las fichas <span class="px-hint">· admin B38</span></h4><p class="px-hint">Toca una ficha, elige si cambias el <b>fondo</b> o el <b>color del texto</b> y escoge de la gama de pasteles y colores vivos, del selector de color completo, de los controles RGB o escribe el código. Al final pulsa «Guardar colores».</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">'+chips+'</div>'
    +'<div style="display:flex;gap:6px;margin:8px 0"><button type="button" class="modal-btn '+(f==='p'?'modal-btn-save':'modal-btn-cancel')+'" onclick="colSel(\''+k+'\',\'p\')">🖌️ Fondo de la ficha</button><button type="button" class="modal-btn '+(f==='c'?'modal-btn-save':'modal-btn-cancel')+'" onclick="colSel(\''+k+'\',\'c\')">🔤 Color del texto</button>'+(f==='c'?'<button type="button" class="modal-btn modal-btn-cancel" onclick="colAuto()">✨ Automático</button>':'')+'</div>'
    +rows+grays
    +'<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0"><label style="font-size:12px;font-weight:700">Selector completo<br><input type="color" id="clNat" value="'+cur+'" oninput="colSet(this.value,1)" style="width:64px;height:40px;padding:0;border:0;background:none"></label><label style="font-size:12px;font-weight:700">Código<br><input id="clHex" value="'+cur+'" maxlength="7" oninput="colHexIn(this.value)" style="width:96px;font-family:monospace;border:2px solid #E0D9FF;border-radius:10px;padding:8px"></label></div>'
